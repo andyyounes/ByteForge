@@ -56,7 +56,11 @@
 // Decision...) now opens its real configuration dialog immediately with
 // blank fields, matching real Flowgorithm, instead of pre-filling a
 // guessed value ("n = n + 1") that looked like a real decision already made.
-const CACHE_NAME = 'bf-offline-v11'
+// Bumped v11 -> v12 (2026-11-25): grade8.html — moved the "variable that
+// survives between clicks" quiz earlier (right after the click-handler
+// intro, before the first click exercise) instead of right before the one
+// exercise that needed it two stages later.
+const CACHE_NAME = 'bf-offline-v12'
 
 // Same-origin paths this service worker is allowed to cache. Everything
 // else same-origin (notably /api/*) is left completely alone — fetch

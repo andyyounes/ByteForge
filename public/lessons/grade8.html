@@ -5231,6 +5231,36 @@ console.log(\`Hi, I'm \${name} and I'm \${age} years old.\`);</pre>
       ],
       check:(log) => log.quizCorrect >= 3,
     },
+    // Moved here from right before web5s4 (2026-11-25, real user report:
+    // "wrong placement... they learn it the next exercise" — a student hit
+    // web5s4's persistent-counter requirement having only just met click
+    // handlers at all two stages earlier, with the "variable survives
+    // between clicks" idea never taught until the one exercise that
+    // actually needed it). Now taught alongside event-driven basics,
+    // before the FIRST click exercise, not sprung on them right before a
+    // later one.
+    { id:'web5qvar', name:'A Variable That Survives Between Clicks', xp:25, type:'quiz',
+      text:`<h4>Where you declare a variable changes what it can do</h4>
+        <p>So far, every variable inside a click handler only ever held a value for that ONE click. To build something like a click counter, the variable needs to REMEMBER its value from one click to the next — and that depends entirely on WHERE it's declared.</p>
+        <pre style="background:var(--bg-raised);border:1px solid var(--border);border-radius:6px;padding:10px;font-size:12px;overflow-x:auto;">let clicks = 0;   // OUTSIDE the handler — created ONCE, when the page loads
+
+document.querySelector("button").addEventListener("click", function() {
+  clicks = clicks + 1;   // updates the SAME variable, every single click
+  document.querySelector("p").textContent = "Clicked " + clicks + " times";
+});</pre>
+        <h4>Outside the handler = created once, shared by every click</h4>
+        <p><code>let clicks = 0;</code> sitting OUTSIDE the function runs exactly ONCE, the moment the page loads. Every click afterward reaches OUT to that same variable and updates it — which is exactly why the count keeps climbing (1, then 2, then 3) instead of resetting.</p>
+        <h4>The mistake: declaring it INSIDE the handler</h4>
+        <p>If <code>let clicks = 0;</code> were written INSIDE the function instead, it would be recreated fresh, reset to 0, on EVERY single click — the count would be stuck at 1 forever, no matter how many times you clicked. Declaring a variable outside the function, then only CHANGING it inside, is what lets it genuinely persist.</p>`,
+      hints:['A variable declared OUTSIDE the click handler is created ONCE — every click after that reaches the SAME variable.', 'A variable declared INSIDE the handler resets to its starting value on every single click.', 'clicks = clicks + 1; only works correctly if clicks was already declared somewhere OUTSIDE.'],
+      passCount:3,
+      questions: [
+        { type:'match', prompt:'let clicks = 0; is written OUTSIDE the click handler. What happens across 3 clicks?', options: ['clicks correctly counts up: 1, 2, 3', 'clicks resets to 0 every click', 'clicks becomes undefined after the first click', 'The page crashes'], answer: 'clicks correctly counts up: 1, 2, 3' },
+        { type:'match', prompt:'If let clicks = 0; were moved INSIDE the click handler instead, what would happen?', options: ['clicks would reset to 0 every single click, stuck at 1 forever', 'Nothing would change', 'It would count even faster', 'It would cause a syntax error'], answer: 'clicks would reset to 0 every single click, stuck at 1 forever' },
+        { type:'match', prompt:'Why does declaring the variable OUTSIDE the function let it survive between clicks?', options: ['It\'s created once at page load, and every click reaches the SAME variable', 'JavaScript automatically saves all variables forever', 'It has nothing to do with WHERE it\'s declared', 'Outside variables are always numbers'], answer: 'It\'s created once at page load, and every click reaches the SAME variable' },
+      ],
+      check:(log) => log.quizCorrect >= 3,
+    },
     { id:'web5s3', name:'One Button, One Change', xp:40, lang:'web',
       text:`<strong>Sessions 5-6</strong> — Add ONE button. When clicked, it changes ONE piece of text on the page (e.g. reveals a fun fact). This is the FIRST real JavaScript idea this semester — one click, one change.`,
       hints:[
@@ -5265,28 +5295,6 @@ console.log(\`Hi, I'm \${name} and I'm \${age} years old.\`);</pre>
         { type:'match', prompt:'Which tag sets the text shown in the browser TAB, not on the page itself?', options:['<title>','<h1>','<header>','<caption>'], answer:'<title>' },
         { type:'match', prompt:'The brief asks for a button that changes your heading\'s colour on click. What does that actually require?', options:['A click handler that changes the heading\'s style', 'Just CSS, no JavaScript needed', 'A second page', 'An image'], answer:'A click handler that changes the heading\'s style' },
         { type:'match', prompt:'The brief says your page needs "a background". Which of these satisfies that?', options:['A background colour OR a background image', 'Only a background image counts', 'Only a background colour counts', 'A border around the page'], answer:'A background colour OR a background image' },
-      ],
-      check:(log) => log.quizCorrect >= 3,
-    },
-    { id:'web5qvar', name:'A Variable That Survives Between Clicks', xp:25, type:'quiz',
-      text:`<h4>Where you declare a variable changes what it can do</h4>
-        <p>So far, every variable inside a click handler only ever held a value for that ONE click. To build something like a click counter, the variable needs to REMEMBER its value from one click to the next — and that depends entirely on WHERE it's declared.</p>
-        <pre style="background:var(--bg-raised);border:1px solid var(--border);border-radius:6px;padding:10px;font-size:12px;overflow-x:auto;">let clicks = 0;   // OUTSIDE the handler — created ONCE, when the page loads
-
-document.querySelector("button").addEventListener("click", function() {
-  clicks = clicks + 1;   // updates the SAME variable, every single click
-  document.querySelector("p").textContent = "Clicked " + clicks + " times";
-});</pre>
-        <h4>Outside the handler = created once, shared by every click</h4>
-        <p><code>let clicks = 0;</code> sitting OUTSIDE the function runs exactly ONCE, the moment the page loads. Every click afterward reaches OUT to that same variable and updates it — which is exactly why the count keeps climbing (1, then 2, then 3) instead of resetting.</p>
-        <h4>The mistake: declaring it INSIDE the handler</h4>
-        <p>If <code>let clicks = 0;</code> were written INSIDE the function instead, it would be recreated fresh, reset to 0, on EVERY single click — the count would be stuck at 1 forever, no matter how many times you clicked. Declaring a variable outside the function, then only CHANGING it inside, is what lets it genuinely persist.</p>`,
-      hints:['A variable declared OUTSIDE the click handler is created ONCE — every click after that reaches the SAME variable.', 'A variable declared INSIDE the handler resets to its starting value on every single click.', 'clicks = clicks + 1; only works correctly if clicks was already declared somewhere OUTSIDE.'],
-      passCount:3,
-      questions: [
-        { type:'match', prompt:'let clicks = 0; is written OUTSIDE the click handler. What happens across 3 clicks?', options: ['clicks correctly counts up: 1, 2, 3', 'clicks resets to 0 every click', 'clicks becomes undefined after the first click', 'The page crashes'], answer: 'clicks correctly counts up: 1, 2, 3' },
-        { type:'match', prompt:'If let clicks = 0; were moved INSIDE the click handler instead, what would happen?', options: ['clicks would reset to 0 every single click, stuck at 1 forever', 'Nothing would change', 'It would count even faster', 'It would cause a syntax error'], answer: 'clicks would reset to 0 every single click, stuck at 1 forever' },
-        { type:'match', prompt:'Why does declaring the variable OUTSIDE the function let it survive between clicks?', options: ['It\'s created once at page load, and every click reaches the SAME variable', 'JavaScript automatically saves all variables forever', 'It has nothing to do with WHERE it\'s declared', 'Outside variables are always numbers'], answer: 'It\'s created once at page load, and every click reaches the SAME variable' },
       ],
       check:(log) => log.quizCorrect >= 3,
     },
