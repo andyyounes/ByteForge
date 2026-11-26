@@ -60,7 +60,12 @@
 // survives between clicks" quiz earlier (right after the click-handler
 // intro, before the first click exercise) instead of right before the one
 // exercise that needed it two stages later.
-const CACHE_NAME = 'bf-offline-v12'
+// Bumped v12 -> v13 (2026-11-25): lesson-saves.js — a submitted exam/
+// challenge could be lost for good if the student navigated away before
+// its fire-and-forget save finished; added a pagehide->sendBeacon safety
+// net for in-flight saves. Also hardened electron/main.js's profile
+// save/load (not web-cached, but the same release).
+const CACHE_NAME = 'bf-offline-v13'
 
 // Same-origin paths this service worker is allowed to cache. Everything
 // else same-origin (notably /api/*) is left completely alone — fetch

@@ -217,6 +217,36 @@ const LessonSaves = (() => {
     }
   }
 
+  // ── beacon-on-unload safety net ───────────────────────────────────────────
+  // Real user report: "if someone submitted their result, their result isn't
+  // saved." save() below is fire-and-forget — if a student submits and then
+  // immediately navigates away (closes the tab, clicks back to the
+  // dashboard) before that fetch resolves, the browser cancels it mid-flight
+  // and the catch() that would normally queue it for retry never runs at
+  // all, because the page is already gone by then. Every in-flight save's
+  // payload is tracked here; on pagehide (fires reliably on tab close/nav,
+  // unlike beforeunload), anything still pending gets sent via
+  // navigator.sendBeacon instead — a browser-guaranteed delivery mechanism
+  // built for exactly this "the page is closing right now" moment, unlike
+  // fetch. Same endpoint, same same-origin auth cookies, no server change.
+  const _inFlight = new Map()   // local counter id -> payload
+  let _inFlightId = 0
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', () => {
+      if (!_inFlight.size) return
+      for (const payload of _inFlight.values()) {
+        try {
+          navigator.sendBeacon('/api/lesson-saves', new Blob([JSON.stringify(payload)], { type: 'application/json' }))
+        } catch (e) {
+          // Nothing more can be done once the page is already unloading —
+          // this is the last-resort path, not one with its own fallback.
+        }
+      }
+      _inFlight.clear()
+    })
+  }
+
   // ── save ────────────────────────────────────────────────────────────────────
   // Writes one save row. Fire-and-forget — errors are logged, not thrown.
   //
@@ -255,6 +285,8 @@ const LessonSaves = (() => {
       await _queueSave(payload)
       return
     }
+    const inFlightKey = ++_inFlightId
+    _inFlight.set(inFlightKey, payload)
     try {
       const res = await fetch('/api/lesson-saves', {
         method:  'POST',
@@ -270,6 +302,11 @@ const LessonSaves = (() => {
     } catch (e) {
       console.warn('[LessonSaves] save failed, queued for retry:', e.message)
       await _queueSave(payload)
+    } finally {
+      // Whatever happened — success, a logged error, or queued for retry —
+      // this exact attempt is no longer "in flight," so pagehide has
+      // nothing left to beacon for it specifically.
+      _inFlight.delete(inFlightKey)
     }
   }
 

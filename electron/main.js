@@ -28,8 +28,22 @@ function loadProfiles() {
   }
 }
 
+// Real user report: saved profiles sometimes don't persist at all on some
+// shared school computers. saveProfiles() used to have NO error handling —
+// a write failure (a locked-down AppData folder, a disk quota, antivirus
+// blocking writes, or a roaming-profile reset between logins, all genuinely
+// common on shared school machines) would throw inside a did-navigate event
+// handler and get silently swallowed, with no trace this ever happened.
+// mkdirSync first in case userData itself hasn't been created yet; errors
+// now at least reach the console (visible via `npm run electron:dev`, or a
+// packaged build's devtools) instead of vanishing.
 function saveProfiles(profiles) {
-  fs.writeFileSync(PROFILES_FILE, JSON.stringify({ profiles }, null, 2))
+  try {
+    fs.mkdirSync(pathLib.dirname(PROFILES_FILE), { recursive: true })
+    fs.writeFileSync(PROFILES_FILE, JSON.stringify({ profiles }, null, 2))
+  } catch (e) {
+    console.error('[profiles] failed to save profiles.json:', e?.message ?? e)
+  }
 }
 
 function addProfileIfNew(email) {
