@@ -65,7 +65,13 @@
 // its fire-and-forget save finished; added a pagehide->sendBeacon safety
 // net for in-flight saves. Also hardened electron/main.js's profile
 // save/load (not web-cached, but the same release).
-const CACHE_NAME = 'bf-offline-v13'
+// Bumped v13 -> v14 (2026-11-29): Blockly (grade7.html, blockly.html,
+// blockly-turtle.html) rendered the trashcan/zoom icons empty — it's loaded
+// as separate compressed.js <script> tags, so it can't auto-detect its own
+// media path, and fell back to a hardcoded default (blockly-demo.appspot
+// .com/static/media/) that 404s today. Pointed `media` at the real unpkg
+// CDN path for the exact pinned version instead.
+const CACHE_NAME = 'bf-offline-v14'
 
 // Same-origin paths this service worker is allowed to cache. Everything
 // else same-origin (notably /api/*) is left completely alone — fetch

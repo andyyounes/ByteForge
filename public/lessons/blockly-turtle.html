@@ -379,6 +379,13 @@ const workspace = Blockly.inject('blockly-div', {
   trashcan:   true,
   zoom:       { controls:true, wheel:true, startScale:0.9 },
   grid:       { spacing:24, length:6, colour:'rgba(255,255,255,.05)', snap:true },
+  // Real user report: the trashcan and zoom in/out icons rendered empty.
+  // Blockly is loaded as separate compressed.js <script> tags here (not a
+  // single bundled file), so it can't auto-detect its own media path — with
+  // no `media` option it falls back to a hardcoded default
+  // (blockly-demo.appspot.com/static/media/) that returns 404 today. Point
+  // it at the exact same unpkg version already pinned above instead.
+  media:      'https://unpkg.com/blockly@10.4.3/media/',
 })
 
 // Update Python panel whenever blocks change
