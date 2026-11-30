@@ -27,7 +27,23 @@ Each launch starts logged out rather than remembering the last login, since
 several students typically share one Windows account on a lab machine.
 
 - **Download:** see the [Releases](../../releases) page for the latest
-  Windows build.
+  Windows (`.exe`) and macOS (`.dmg`) builds.
+- **macOS: "ByteForge is damaged and can't be opened" / "unidentified
+  developer"** — the Mac build isn't code-signed/notarized yet (no Apple
+  Developer account set up for this project), so Gatekeeper blocks it by
+  default on a fresh download. This has to be done once per Mac, not once
+  per download:
+  1. Drag `ByteForge.app` out of the `.dmg` into `/Applications` as normal.
+  2. Either:
+     - Open Terminal and run `xattr -cr /Applications/ByteForge.app`, **or**
+     - Right-click (Control-click) `ByteForge.app` → **Open** → click
+       **Open** again on the warning dialog (a plain double-click won't
+       show this option — it has to be the right-click menu).
+  3. It opens normally from then on, including future updates on that Mac.
+
+  The permanent fix is code-signing + notarization via an Apple Developer
+  account ($99/yr) wired into `electron-builder`'s `mac.identity`/`notarize`
+  config — not yet set up.
 - **Build it yourself:**
   ```bash
   npm run electron:dev          # try it locally
