@@ -27,6 +27,7 @@ const SUITES = [
   { id: 'g8-draft',   grade: 'Grade 8',   name: 'Code autosave (pass or fail) + restore', script: 'test-g8-draft-save.mjs' },
   { id: 'other-draft',grade: 'All grades', name: 'Code autosave: Grade 9/IGCSE Y2/AS/A Level', script: 'test-draft-save-other-grades.mjs' },
   { id: 'saves-mono', grade: 'Platform',  name: 'lesson_saves passed/XP never regress', script: 'test-lesson-saves-monotonic.mjs' },
+  { id: 'g8-exam-verify', grade: 'Grade 8', name: 'Exam server-side re-verification (real headless browser)', script: 'test-exam-verify.mjs' },
   { id: 'g8-divs',    grade: 'Grade 8',   name: 'Divs & Page Layout (real browser)',  script: 'test-g8-div-layout-browser.mjs', browser: true },
   { id: 'quiz-lang',  grade: 'All grades', name: 'Quiz answers in English + Russian', script: 'test-quiz-language.mjs' },
   { id: 'map-new',    grade: 'All grades', name: 'Quest map "what\'s new" highlight', script: 'test-quest-map-new.mjs' },

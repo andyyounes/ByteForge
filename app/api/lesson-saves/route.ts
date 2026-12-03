@@ -4,6 +4,12 @@ import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { sendEmail, examResultEmailHtml } from '@/lib/email'
 import { ACHIEVEMENTS } from '@/lib/concepts'
 
+// Default serverless timeout is too tight for a cold-started headless
+// Chromium launch (see lib/grade8-exam-verify.ts, used only for a real
+// examRecipe submission) — every other call through this route is fast and
+// unaffected, this only raises the ceiling.
+export const maxDuration = 60
+
 // ── GET /api/lesson-saves?lesson=<key> ───────────────────────────────────────
 // Returns all saves for the authenticated student for the given lesson key.
 // Called from static lesson pages on page load to restore challenge state.
@@ -175,10 +181,30 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
 
-  const { lesson, challengeIdx, challengeId = null, passed, code, saveData, xpEarned = 0 } = body
+  const { lesson, challengeIdx, challengeId = null, code, saveData } = body
+  let { passed, xpEarned = 0 } = body
 
   if (!lesson || challengeIdx === undefined) {
     return NextResponse.json({ error: 'lesson and challengeIdx required' }, { status: 400 })
+  }
+
+  // Security review (2026-12-03): a REAL exam submission (saveData.submitted
+  // === true) used to trust whatever passed/xpEarned/saveData.stars the
+  // CLIENT sent — any student could open DevTools, replay this exact POST
+  // with passed:true and no real code, and get a fake exam pass + a real
+  // notification to their teacher. For this one exam (the only exam with
+  // real grading stakes today), independently re-run the exact same check
+  // in a real headless browser server-side and use ITS verdict instead —
+  // the client's own passed/xpEarned/stars are now only ever a hint.
+  if (lesson === 'grade8' && challengeId === 'examRecipe' && saveData?.submitted === true) {
+    let parsedCode: { html?: string; css?: string; js?: string } = {}
+    try { parsedCode = JSON.parse(code || '{}') } catch { /* leave empty — verifies as a fail below */ }
+    const { verifyExamRecipe } = await import('@/lib/grade8-exam-verify')
+    const verdict = await verifyExamRecipe(parsedCode.html ?? '', parsedCode.css ?? '', parsedCode.js ?? '')
+    passed = verdict.passed
+    xpEarned = verdict.xpEarned
+    saveData.stars = verdict.stars
+    if (verdict.error) console.error('[lesson-saves POST] examRecipe server-side verify error:', verdict.error)
   }
 
   // ID-keyed real-challenge row: select-then-write instead of upsert(), since

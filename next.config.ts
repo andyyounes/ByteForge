@@ -7,7 +7,9 @@ const nextConfig: NextConfig = {
 
   // pdfjs-dist uses Object.defineProperty patterns that webpack can't bundle.
   // Mark as external so Next.js loads it natively via Node.js require.
-  serverExternalPackages: ['pdfjs-dist', 'pdf-parse', 'canvas'],
+  // playwright-core/@sparticuz/chromium (lib/grade8-exam-verify.ts) ship a
+  // real Chromium binary — same reasoning, webpack must not try to bundle it.
+  serverExternalPackages: ['pdfjs-dist', 'pdf-parse', 'canvas', 'playwright-core', '@sparticuz/chromium'],
 
   // Allow the lesson HTML files in /public/lessons/ to load without issues
   async headers() {
