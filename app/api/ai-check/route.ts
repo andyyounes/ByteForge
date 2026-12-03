@@ -1,9 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { createClient } from '@/lib/supabase/server'
 
 // POST /api/ai-check
 // Proxies a Groq chat-completion request server-side so the API key
 // never appears in browser code. Called by static lesson pages.
 export async function POST(req: NextRequest) {
+  // Security review (2026-11-29): this forwarded the ENTIRE request body
+  // unvalidated straight to Groq with the server's own key attached — a
+  // fully open, unauthenticated, unrestricted proxy to a paid LLM API
+  // (any model, any token limit Groq allows). Every legitimate caller is a
+  // logged-in student/teacher on an app page.
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
   const key = process.env.GROQ_API_KEY
   if (!key) {
     return NextResponse.json({ error: 'GROQ_API_KEY not configured' }, { status: 500 })

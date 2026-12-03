@@ -2,8 +2,17 @@
 // Keeps the GROQ_API_KEY on the server; static pages just POST here.
 import { NextResponse, type NextRequest } from 'next/server'
 import Groq from 'groq-sdk'
+import { createClient } from '@/lib/supabase/server'
 
 export async function POST(request: NextRequest) {
+  // Security review (2026-11-29): this endpoint was completely open —
+  // anyone on the internet who found the URL could burn the server's own
+  // Groq quota for free, with no rate limit. Every legitimate caller is a
+  // logged-in student/teacher on an app page, so this costs nothing real.
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
   const key = process.env.GROQ_API_KEY
   if (!key || key === 'your_groq_key_here') {
     return NextResponse.json(

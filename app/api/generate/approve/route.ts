@@ -16,7 +16,7 @@ const ApproveSchema = z.object({
     type:           z.string(),
     difficulty:     z.union([z.literal(1),z.literal(2),z.literal(3),z.literal(4)]),
     xp_reward:      z.number(),
-    config:         z.record(z.unknown()),
+    config:         z.record(z.string(), z.unknown()),
     starter_code:   z.string().optional(),
     hints:          z.array(z.string()).default([]),
   })).min(1).max(10),

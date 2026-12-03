@@ -39,7 +39,7 @@ function recommendStage(sectionScores: Record<string, number>): StageId {
 // ── Validation schema ─────────────────────────────────────────────────────────
 
 const QuizSchema = z.object({
-  answers: z.record(z.string()),   // questionId → chosen answer
+  answers: z.record(z.string(), z.string()),   // questionId → chosen answer
 })
 
 // Simple answer key lookup â€” in production this would be in a DB table

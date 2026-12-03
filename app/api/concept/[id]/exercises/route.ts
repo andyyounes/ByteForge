@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { NextResponse, type NextRequest } from 'next/server'
-import { createAdminClient } from '@/lib/supabase/server'
+import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { CONCEPT_MAP } from '@/lib/concepts'
 import { generateConceptExercises } from '@/lib/gemini'
 
@@ -12,6 +12,15 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  // Security review (2026-11-29): this used the ADMIN (service-role, RLS-
+  // bypassing) Supabase client with no auth check at all — anyone who found
+  // a valid concept id could repeatedly trigger Gemini generations (real
+  // cost) and insert real rows into `exercises`/`topics`. Every legitimate
+  // caller is a logged-in student/teacher.
+  const authClient = await createClient()
+  const { data: { user } } = await authClient.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
   const { id } = await params
   const concept = CONCEPT_MAP.get(id)
   if (!concept) return NextResponse.json({ error: 'Concept not found' }, { status: 404 })
