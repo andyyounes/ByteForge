@@ -261,68 +261,135 @@ function coerceExercise(
 }
 
 // ── Grade 8 graded checkpoint quiz ────────────────────────────────────────────
-// 10 real multiple-choice questions reviewing whatever the student actually
+// A genuine MIX of question formats reviewing whatever the student actually
 // covered since their last checkpoint (see public/lessons/grade8.html's
-// checkpoint tracker — this is deliberately 10 items so the score is
-// naturally "X/10", exactly what the teacher dashboard shows for any
-// isAssessment stage). Shape matches grade8.html's own `type:'match'` quiz
-// question format exactly, so checkQuiz() grades it with zero special-casing.
+// checkpoint tracker): 5 multiple-choice (1pt each) + 2 typed free-response
+// (1pt each, AI-marked) + 1 real coding exercise (3pts, partial credit per
+// criterion met — same "re-check what was actually submitted" spirit as the
+// exam's server-side verification, just AI-judged instead of a headless
+// browser since the task itself is different every time). 5+2+3 = 10, so a
+// full-strength generation naturally lands on "X/10" like any other
+// isAssessment stage — but the actual total is whatever survives filtering,
+// not hardcoded, so a partial generation still scores fairly instead of
+// looking broken.
 
-export interface CheckpointQuestion {
-  type: 'match'
+export interface CheckpointMCQuestion {
+  kind: 'mc'
   prompt: string
   options: string[]
   answer: string
 }
+export interface CheckpointTypedQuestion {
+  kind: 'typed'
+  prompt: string
+  modelAnswer: string   // short rubric/model answer — AI-marked, not exact-string matched
+}
+export interface CheckpointCodeTask {
+  kind: 'code'
+  taskPrompt: string
+  starterHtml: string
+  starterCss: string
+  starterJs: string
+  criteria: string[]    // concrete, checkable-from-the-code criteria, 1pt each
+  hints: string[]
+}
+export interface CheckpointQuiz {
+  mc: CheckpointMCQuestion[]
+  typed: CheckpointTypedQuestion[]
+  codeTask: CheckpointCodeTask | null
+}
 
-export async function generateCheckpointQuiz(recentStageNames: string[]): Promise<CheckpointQuestion[]> {
+export async function generateCheckpointQuiz(recentStageNames: string[]): Promise<CheckpointQuiz> {
   const groq = getGroq()
   const topics = recentStageNames.length
     ? recentStageNames.map(n => `"${n}"`).join(', ')
     : '"general web development basics"'
 
   const prompt = `
-Generate exactly 10 multiple-choice review questions for a 13-14 year old
-(Grade 8) student, reviewing these specific lesson topics they just covered:
+Generate a graded review checkpoint for a 13-14 year old (Grade 8) student,
+reviewing these specific lesson topics they just covered:
 ${topics}
 
 These are REAL lesson titles from an HTML/CSS/JavaScript course — infer what
-each one actually teaches from its name and write questions testing that
-real knowledge, not generic trivia. Spread the 10 questions across the given
-topics as evenly as makes sense; if there's only one topic, write 10
-genuinely different questions about it, not repeats.
+each one actually teaches from its name and test that real knowledge, not
+generic trivia. Spread questions across the given topics as evenly as makes
+sense; if there's only one topic, write genuinely different questions about
+it, not repeats.
 
-Rules:
-- Age-appropriate, clear, unambiguous wording — one correct answer per question
-- Exactly 4 answer options per question, plausible distractors (common mistakes), never "All/None of the above"
-- Mix recall ("what does X do") with light application ("what would THIS code do")
+Return a JSON object with exactly these three top-level keys:
 
-Return a JSON object with a "questions" array of exactly 12 items (2 spare,
-in case any get dropped) — each item must have EXACTLY:
-- prompt: string (the question text)
-- options: array of exactly 4 strings
-- answer: string that matches ONE of the options EXACTLY, character for character
+"mc": an array of 6 multiple-choice questions (1 spare, in case one gets
+dropped), each with EXACTLY:
+- prompt: string
+- options: array of exactly 4 plausible strings (distractors = common
+  mistakes, never "All/None of the above")
+- answer: string that matches ONE option EXACTLY, character for character
+
+"typed": an array of 3 short free-response questions (1 spare), each with
+EXACTLY:
+- prompt: string — a question with no single fixed wording for the answer
+  (e.g. "explain what X does" or "what would happen if...")
+- modelAnswer: string — a short model answer / mark scheme a human examiner
+  would use to judge a free-written response for MEANING, not exact wording
+
+"codeTask": ONE short, real coding exercise that applies (not just recalls)
+something from the given topics — a genuine "build/fix this" task, not a
+quiz question. Must have EXACTLY:
+- taskPrompt: string — a clear, step-by-step brief a 13-14 year old can
+  follow unaided (this is the only guidance they get, so be specific about
+  what to add/change)
+- starterHtml, starterCss, starterJs: strings — a minimal skeleton to start
+  from (NOT a solution — leave the actual task undone)
+- criteria: array of exactly 3 short, concrete statements that can each be
+  checked by reading the student's finished HTML/CSS/JS (e.g. "Uses an
+  <h2> heading for the title", "Sets a background-color in the CSS", "Adds
+  a click event listener in the JavaScript") — avoid vague criteria like
+  "looks good" that can't be verified from the code itself
+- hints: array of 2 short hints, ordered from a gentle nudge to more direct
 `.trim()
 
   const parsed = await jsonComplete(groq, 'openai/gpt-oss-20b', prompt) as Record<string, unknown>
-  const arr = Array.isArray(parsed) ? parsed : (parsed.questions as unknown[]) ?? []
 
-  return (arr as Record<string, unknown>[])
+  const mcRaw = Array.isArray(parsed.mc) ? parsed.mc as Record<string, unknown>[] : []
+  const mc: CheckpointMCQuestion[] = mcRaw
     .filter(q =>
       typeof q.prompt === 'string' && Array.isArray(q.options) && q.options.length === 4 &&
-      // checkQuiz() needs an EXACT string match between answer and one of
-      // the options — the model occasionally drifts (paraphrases its own
-      // answer slightly). Drop those rather than silently mislabeling the
-      // correct option, which would mark a genuinely right answer wrong.
+      // checkCheckpointPhase1() needs an EXACT string match between answer
+      // and one of the options — the model occasionally drifts (paraphrases
+      // its own answer slightly). Drop those rather than silently
+      // mislabeling the correct option, which would mark a genuinely right
+      // answer wrong.
       typeof q.answer === 'string' && (q.options as unknown[]).map(String).includes(q.answer)
     )
     .map(q => ({
-      type: 'match' as const,
+      kind: 'mc' as const,
       prompt: String(q.prompt),
       options: (q.options as unknown[]).map(String),
       answer: String(q.answer),
     }))
-    .slice(0, 10)
+    .slice(0, 5)
+
+  const typedRaw = Array.isArray(parsed.typed) ? parsed.typed as Record<string, unknown>[] : []
+  const typed: CheckpointTypedQuestion[] = typedRaw
+    .filter(q => typeof q.prompt === 'string' && typeof q.modelAnswer === 'string')
+    .map(q => ({ kind: 'typed' as const, prompt: String(q.prompt), modelAnswer: String(q.modelAnswer) }))
+    .slice(0, 2)
+
+  const ct = parsed.codeTask as Record<string, unknown> | undefined
+  const codeTask: CheckpointCodeTask | null =
+    ct && typeof ct.taskPrompt === 'string' && Array.isArray(ct.criteria) && ct.criteria.length > 0
+      ? {
+          kind: 'code' as const,
+          taskPrompt:  String(ct.taskPrompt),
+          starterHtml: typeof ct.starterHtml === 'string' ? ct.starterHtml : '',
+          starterCss:  typeof ct.starterCss  === 'string' ? ct.starterCss  : '',
+          starterJs:   typeof ct.starterJs   === 'string' ? ct.starterJs   : '',
+          criteria:    (ct.criteria as unknown[]).map(String).slice(0, 3),
+          hints:       Array.isArray(ct.hints) ? (ct.hints as unknown[]).map(String).slice(0, 2) : [],
+        }
+      : null
+
+  return { mc, typed, codeTask }
 }
 
 // ── Extract topics from curriculum text ───────────────────────────────────────

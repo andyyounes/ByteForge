@@ -756,7 +756,11 @@ for (const [id, label, log] of WEB_ACCEPT) {
   for (const lang of ['en', 'ru']) {
     const renderer = new Function('document', 'BFLang', 'G8_RU_QUIZ', html.slice(rs, re) + '\nreturn renderQuiz')(
       { getElementById: () => stub }, { get: () => lang, onChange() {} }, RU)
-    for (const ch of CHALLENGES.filter(c => c.type === 'quiz')) {
+    // Checkpoint stages (isDynamicQuiz) render through renderCheckpointQuiz()
+    // instead — a totally different function this extracted slice doesn't
+    // include. Covered separately (with static fixture data, since their
+    // real content is AI-generated) in test-g8-checkpoints.mjs.
+    for (const ch of CHALLENGES.filter(c => c.type === 'quiz' && !c.isDynamicQuiz)) {
       if (lang === 'en') quizStages++
       renderer(ch)
       const stray = [...stub.innerHTML.matchAll(/<\/?([a-zA-Z!][\w-]*)/g)].map(m => m[1].toLowerCase()).filter(t => !ownTags.has(t))

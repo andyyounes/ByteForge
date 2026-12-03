@@ -39,7 +39,7 @@ ok(/if \(_ckState\.dueSlotId && ch\) \{\s*\n\s*\/\/[^\n]*\n(\s*\/\/[^\n]*\n)*\s*
   'isChallengeLocked() EXPLICITLY returns for a due checkpoint either way — doesn\'t fall through into the normal linear-prerequisite chain below, which would re-lock a checkpoint sitting at a high index')
 
 // ── Bug #3 tripwire — QuestMap.hide() before every direct selectChallenge ─
-const triggerDueBody = html.slice(html.indexOf('async function checkpointTriggerDue'), html.indexOf('async function checkpointTriggerDue') + 2600)
+const triggerDueBody = html.slice(html.indexOf('async function checkpointTriggerDue'), html.indexOf('async function checkpointTriggerDue') + 3400)
 ok(/QuestMap\.hide\(\)[\s\S]*?selectChallenge\(STAGE_INDEX\[stage\.id\]\)/.test(triggerDueBody),
   'checkpointTriggerDue() hides the map before opening the checkpoint (selectChallenge() alone does not)')
 const onLoadBody = html.slice(html.indexOf('function checkpointOnLoad'), html.indexOf('function checkpointOnLoad') + 1200)
@@ -86,8 +86,68 @@ ok(/MODULES\.filter\(m => !m\.isCheckpointPool\)\.map/.test(html),
 // branch, checked separately below).
 ok((html.match(/checkpointRecordStage\(ch\)/g) || []).length === 4,
   'checkpointRecordStage(ch) is called from all 3 real pass paths (web-story, Python, and ordinary quizzes), not just defined')
-ok(/if \(ch\.id === _ckState\.dueSlotId\) checkpointCompleted\(\)\s*\n\s*else checkpointRecordStage\(ch\)/.test(html),
-  'checkQuiz()\'s own pass path branches correctly: completing the DUE checkpoint resets the tracker, any OTHER quiz just counts as coverage')
+
+// ── A checkpoint no longer goes through the generic exact-match checkQuiz()
+// at all — it has its own weighted/AI-marked dispatch. See
+// renderCheckpointQuiz()/checkCheckpointPhase1()/checkCheckpointCode().
+ok(/function checkQuiz\(\) \{\s*\n\s*const ch = CHALLENGES\[activeIdx\]\s*\n(\s*\/\/[^\n]*\n)*\s*if \(ch\.isDynamicQuiz\) return/.test(html),
+  'checkQuiz() bails out immediately for a checkpoint — mixed weighted/AI-marked scoring never goes through its generic exact-match grader')
+ok(/function renderQuiz\(ch\) \{\s*\n(\s*\/\/[^\n]*\n)*\s*if \(ch\.isDynamicQuiz\) \{ renderCheckpointQuiz\(ch\); return \}/.test(html),
+  'renderQuiz() hands checkpoints off to renderCheckpointQuiz() before touching the generic match/judge renderer')
+ok(/function finalizeCheckpoint\(/.test(html) && /finalizeCheckpoint[\s\S]{0,1200}checkpointCompleted\(\)/.test(html),
+  'finalizeCheckpoint() (the real end of both phase 1-only and phase-2 completions) still resets the tracker via checkpointCompleted()')
+
+// ── A genuine MIX of question formats, not just multiple-choice ───────────
+// User-facing requirement: "it should be a mix of all of them" — multiple
+// choice, typed free-response, AND a real coding exercise, not one format.
+ok(/async function checkCheckpointPhase1\(/.test(html), 'checkCheckpointPhase1() exists (MC + typed, graded together)')
+ok(/BFLang\.aiGrade\(\{ question: q\.prompt, modelAnswer: q\.modelAnswer, answer: given \}\)/.test(html),
+  'typed checkpoint answers are AI-marked for meaning (BFLang.aiGrade — the same marker used for foreign-language written answers elsewhere), not exact-string matched')
+ok(/async function checkCheckpointCode\(/.test(html) && /async function aiGradeCode\(/.test(html),
+  'a real coding exercise (checkCheckpointCode()) exists, graded by aiGradeCode() with partial credit per criterion met')
+ok(/renderCheckpointCodeTask\(ch, data\.codeTask\)/.test(html),
+  'phase 1 only opens the coding exercise when the generated checkpoint actually produced one (codeTask can legitimately be null)')
+
+// ── lib/gemini.ts generates the mix, not just MC ───────────────────────────
+{
+  const gemini = readFileSync(ROOT + '/lib/gemini.ts', 'utf8')
+  ok(/export interface CheckpointMCQuestion/.test(gemini) && /export interface CheckpointTypedQuestion/.test(gemini) && /export interface CheckpointCodeTask/.test(gemini),
+    'generateCheckpointQuiz() types cover all 3 formats: mc, typed, codeTask')
+  ok(/criteria: array of exactly 3 short, concrete statements that can each be\s*\n\s*checked by reading the student's finished HTML\/CSS\/JS/.test(gemini),
+    'the codeTask prompt asks for CHECKABLE criteria (not vague "looks good" ones an AI marker can\'t actually verify from the code)')
+}
+
+// ── renderCheckpointQuiz() must escape AI-generated text the same way the
+// generic renderQuiz() already does — AI-generated prompt/option text
+// containing tag-like substrings ("<script>", "<b>") must never become a
+// real HTML element and swallow the rest of the UI. Can't exercise
+// renderCheckpointCodeTask() the same way (it calls real CodeMirror, which
+// doesn't exist outside a browser) — checked by source inspection instead,
+// just below.
+{
+  const rs = html.indexOf('function escapeQuizHtml')
+  const re = html.indexOf('// ── Exam integrity tracking')
+  const stub = { innerHTML: '' }
+  const renderer = new Function('document', 'BFLang', html.slice(rs, re) + '\nreturn renderCheckpointQuiz')(
+    { getElementById: () => stub }, { get: () => 'en', onChange() {} })
+  const dangerousCh = {
+    id: 'checkpoint1',
+    checkpointData: {
+      mc: [{ kind: 'mc', prompt: 'What does <script>alert(1)</script> do?', options: ['<b>bold</b>', 'Nothing', 'Crashes it', '<img src=x>'], answer: 'Nothing' }],
+      typed: [{ kind: 'typed', prompt: 'Explain </select><script>alert(2)</script>', modelAnswer: 'n/a' }],
+      codeTask: { taskPrompt: 'irrelevant here', criteria: ['a'] },
+    },
+  }
+  renderer(dangerousCh)
+  const ownTags = new Set(['div', 'span', 'select', 'option', 'input', 'button'])
+  const stray = [...stub.innerHTML.matchAll(/<\/?([a-zA-Z!][\w-]*)/g)].map(m => m[1].toLowerCase()).filter(t => !ownTags.has(t))
+  ok(stray.length === 0, 'renderCheckpointQuiz() escapes AI-generated MC/typed prompt+option text — a "<script>"/"<b>" in a question never becomes a real tag')
+}
+{
+  const body = html.slice(html.indexOf('function renderCheckpointCodeTask('), html.indexOf('function _cpqSwitchTab'))
+  ok(/escapeQuizHtml\(task\.taskPrompt\)/.test(body) && /escapeQuizHtml\(h\)/.test(body),
+    'renderCheckpointCodeTask() escapes the AI-generated taskPrompt and each hint the same way (checked by source inspection — it calls real CodeMirror, which can\'t run in this Node test harness)')
+}
 
 console.log(`\n${pass} passed, ${fail} failed.`)
 if (fail > 0) process.exit(1)

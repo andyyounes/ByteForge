@@ -88,7 +88,11 @@
 // infra (previously grade7/8/9-missions only) to grade9.html, igcse-y1.html,
 // igcse-y2.html, as-level.html, and a-level.html, closing the same
 // lost-on-navigate-away gap on every remaining lesson page that had it.
-const CACHE_NAME = 'bf-offline-v17'
+// Bumped v17 -> v18 (2026-12-03): grade8.html — the graded checkpoint was
+// 100% multiple-choice; it's now a genuine mix (5 MC + 2 typed free-response,
+// AI-marked for meaning + 1 real coding exercise, AI-graded by criteria met
+// with partial credit, applying what the student actually just learned).
+const CACHE_NAME = 'bf-offline-v18'
 
 // Same-origin paths this service worker is allowed to cache. Everything
 // else same-origin (notably /api/*) is left completely alone — fetch

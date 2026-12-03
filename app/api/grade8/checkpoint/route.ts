@@ -1,10 +1,11 @@
 /**
- * POST /api/grade8/checkpoint — generates one real, graded checkpoint quiz
- * (10 questions) for Grade 8's session-pacing feature.
+ * POST /api/grade8/checkpoint — generates one real, graded checkpoint for
+ * Grade 8's session-pacing feature: a mix of multiple-choice, typed
+ * free-response, and one real coding exercise.
  *
  * See public/lessons/grade8.html's checkpoint tracker for the full picture:
  * every ~2 sessions of genuinely active time, a student must complete one
- * of these before they can open anything else. The questions are built from
+ * of these before they can open anything else. The content is built from
  * whatever stages they actually just covered (recentStageNames), so the
  * checkpoint reviews real recent content instead of being generic.
  *
@@ -29,12 +30,12 @@ export async function POST(request: NextRequest) {
     : []
 
   try {
-    const questions = await generateCheckpointQuiz(recentStageNames)
-    return NextResponse.json({ questions })
+    const quiz = await generateCheckpointQuiz(recentStageNames)
+    return NextResponse.json(quiz)
   } catch (err: unknown) {
     console.error('[/api/grade8/checkpoint]', err)
     return NextResponse.json(
-      { error: (err as Error)?.message ?? 'Checkpoint generation failed', questions: [] },
+      { error: (err as Error)?.message ?? 'Checkpoint generation failed', mc: [], typed: [], codeTask: null },
       { status: 500 }
     )
   }
