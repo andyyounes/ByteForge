@@ -630,6 +630,22 @@ const editor = CodeMirror.fromTextArea(document.getElementById('py-editor'), {
     'Shift-Tab': cm => cm.indentSelection('subtract'),
   },
 })
+// Real user report: Grade 8 only ever saved code on an explicit Run/Check
+// click — a student who typed real work and navigated away (dashboard,
+// map, closed the tab) without clicking either one lost it completely,
+// since nothing was ever even queued to save. Debounced like every other
+// draft-autosave on the site, and registered with LessonSaves' flush-on-
+// pagehide/Ctrl+S safety net via LessonSaves.debounce() specifically so
+// THAT gap (a pending debounce that hasn't fired yet when the page is
+// about to close) is covered too, not just a save already in flight.
+// passed:false here never un-passes an already-passed stage — the
+// server's own monotonic merge (app/api/lesson-saves/route.ts) keeps
+// existingRow.passed if it was already true.
+const _g8SavePyDraft = LessonSaves.debounce(() => {
+  const ch = CHALLENGES[activeIdx]
+  if (ch) LessonSaves.save('grade8', ch.id, { passed: false, code: editor.getValue() })
+}, 1000)
+editor.on('change', () => _g8SavePyDraft())
 
 // ── Web editor (HTML/CSS/JS) — Web Story stages (lang:'web') ──────────────────
 const webEditors = {
@@ -637,6 +653,18 @@ const webEditors = {
   css:  CodeMirror.fromTextArea(document.getElementById('web-editor-css'),  { mode:'css',       theme:'dracula', lineNumbers:true, indentUnit:2, tabSize:2, lineWrapping:false }),
   js:   CodeMirror.fromTextArea(document.getElementById('web-editor-js'),   { mode:'javascript', theme:'dracula', lineNumbers:true, indentUnit:2, tabSize:2, lineWrapping:false }),
 }
+// Same gap, same fix, for the HTML/CSS/JS editors — see the Python
+// editor's own _g8SavePyDraft comment just above for the full story. An
+// exam stage already autosaves its own way (startExamTracking's 20s
+// snapshot timer) and must never be double-saved by this — that path sets
+// currentWebCode()'s result via the SAME ch.id either way, so skipping
+// isExam stages here just avoids one redundant extra write, not a
+// correctness issue either way.
+const _g8SaveWebDraft = LessonSaves.debounce(() => {
+  const ch = CHALLENGES[activeIdx]
+  if (ch && !ch.isExam) LessonSaves.save('grade8', ch.id, { passed: false, code: currentWebCode() })
+}, 1000)
+Object.values(webEditors).forEach(ed => ed.on('change', () => _g8SaveWebDraft()))
 let webTab = 'html'
 // ── Multi-page project support ──────────────────────────────────────────────
 // A stage opts in via webStarter.pages = { 'index.html': '...', 'about.html':
@@ -668,6 +696,9 @@ function setupPageEditors(pages) {
     const ed = CodeMirror.fromTextArea(ta, { mode:'htmlmixed', theme:'dracula', lineNumbers:true, indentUnit:2, tabSize:2, lineWrapping:false })
     ed.setValue(pages[filename] || '')
     pageEditors[filename] = ed
+    // Same draft-autosave gap/fix as the single-page web editors above —
+    // a multi-page project stage's per-file editors need their own hook.
+    ed.on('change', () => _g8SaveWebDraft())
     const tabDiv = document.createElement('div')
     tabDiv.className = 'web-tab page-tab'
     tabDiv.textContent = filename

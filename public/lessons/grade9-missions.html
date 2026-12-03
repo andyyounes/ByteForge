@@ -5849,10 +5849,17 @@ function openMission(id) {
     editor = CodeMirror.fromTextArea(document.getElementById('code'), {
       mode: 'python', theme: 'dracula', lineNumbers: true, indentUnit: 4,
     })
-    let _saveT = null
+    // Real user report: a bespoke setTimeout/clearTimeout debounce meant a
+    // student who navigated away (dashboard, map, closed the tab) WITHIN
+    // 800ms of their last keystroke lost that edit — nothing was ever even
+    // queued for the earlier pagehide->sendBeacon safety net to rescue.
+    // LessonSaves.debounce() registers this with that same safety net (and
+    // with Ctrl+S) so it flushes immediately instead of waiting out the
+    // timer.
+    const debouncedSaveDraft = LessonSaves.debounce(saveDraft, 800)
     editor.on('change', () => {
       clearErrLine(); setSubmit(false)
-      clearTimeout(_saveT); _saveT = setTimeout(saveDraft, 800)
+      debouncedSaveDraft()
     })
   }
   applyLang()

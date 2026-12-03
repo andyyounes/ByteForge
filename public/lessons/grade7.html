@@ -4586,16 +4586,21 @@ The student wrote this ${lang} code. In 2-3 short sentences, say whether it look
 }
 
 // ── Workspace autosave (Blockly → Supabase, debounced 3 s) ──────────────────
-let _g7SaveTimer = null
+// Real user report: a student who dragged a block then navigated away
+// (dashboard, map, closed the tab) WITHIN 3 seconds lost that edit —
+// nothing was ever even queued for the pagehide->sendBeacon safety net in
+// lesson-saves.js to rescue. LessonSaves.debounce() registers this with
+// that same safety net (and with Ctrl+S) so it flushes immediately instead
+// of waiting out the timer.
+const _g7SaveWorkspace = LessonSaves.debounce(() => {
+  try {
+    const xml = Blockly.Xml.domToText(Blockly.Xml.workspaceToDom(workspace))
+    LessonSaves.save('grade7', -1, { saveData: { xml } })
+  } catch(_) {}
+}, 3000)
 workspace.addChangeListener(e => {
   if (e.type === Blockly.Events.UI || e.type === Blockly.Events.VIEWPORT_CHANGE) return
-  clearTimeout(_g7SaveTimer)
-  _g7SaveTimer = setTimeout(() => {
-    try {
-      const xml = Blockly.Xml.domToText(Blockly.Xml.workspaceToDom(workspace))
-      LessonSaves.save('grade7', -1, { saveData: { xml } })
-    } catch(_) {}
-  }, 3000)
+  _g7SaveWorkspace()
 })
 
 // ── Teacher-editable per-class content overrides ─────────────────────────────

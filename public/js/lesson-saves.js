@@ -378,5 +378,85 @@ const LessonSaves = (() => {
     return row ? row.save_data : null
   }
 
-  return { load, save, completedSet, completedIds, savedWorkspace, savedCode, codeFor, saveDataFor, flushQueue, pendingCount }
+  // ── Debounced autosave with a real flush-on-exit safety net ───────────────
+  // Real user report: a student types, then closes the tab / reloads /
+  // navigates to the dashboard or map WITHIN the debounce window (every
+  // lesson page's own draft-autosave waits 800ms-3s after the last
+  // keystroke before saving AT ALL) and loses that edit — not because the
+  // save failed, but because it was never even started. The
+  // pagehide->sendBeacon safety net above only rescues a save already in
+  // flight; it can't rescue one that was never triggered. debounce()
+  // fixes this at the root: a lesson page's draft-autosave should be
+  // created through THIS instead of its own bespoke setTimeout/
+  // clearTimeout, so pagehide (and a real Ctrl+S, below) can flush it
+  // immediately instead of waiting out the timer.
+  const _pendingFlushes = new Set()
+
+  function debounce(fn, delayMs) {
+    let timer = null
+    let lastArgs = null
+    const flush = () => {
+      if (timer === null) return
+      clearTimeout(timer)
+      timer = null
+      _pendingFlushes.delete(flush)
+      fn(...lastArgs)
+    }
+    const debounced = (...args) => {
+      lastArgs = args
+      clearTimeout(timer)
+      _pendingFlushes.add(flush)
+      timer = setTimeout(flush, delayMs)
+    }
+    debounced.flush = flush
+    return debounced
+  }
+
+  function flushPendingSaves() {
+    // Snapshot first — each flush() call removes itself from
+    // _pendingFlushes, which would otherwise mutate the Set mid-iteration.
+    for (const flush of [..._pendingFlushes]) { try { flush() } catch (e) {} }
+  }
+
+  let _savedToastEl = null
+  function _showSavedToast() {
+    if (typeof document === 'undefined' || !document.body) return
+    if (!_savedToastEl) {
+      _savedToastEl = document.createElement('div')
+      _savedToastEl.style.cssText = `
+        position:fixed; bottom:14px; left:14px; z-index:9999;
+        background:#163a24; color:#7ee8a8; font:600 12px/1.4 -apple-system,BlinkMacSystemFont,
+        'Segoe UI',sans-serif; padding:7px 13px; border-radius:20px;
+        box-shadow:0 2px 10px rgba(0,0,0,.25); pointer-events:none; opacity:0;
+        transition:opacity .15s;
+      `
+      document.body.appendChild(_savedToastEl)
+    }
+    _savedToastEl.textContent = '✅ Saved'
+    _savedToastEl.style.opacity = '1'
+    clearTimeout(_savedToastEl._hideT)
+    _savedToastEl._hideT = setTimeout(() => { _savedToastEl.style.opacity = '0' }, 1200)
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', flushPendingSaves)
+    // Real Ctrl+S / Cmd+S — the browser's own "Save Page" is meaningless
+    // here (it would try to save the HTML document to disk) and actively
+    // unwanted, so it's prevented outright and redirected at flushing real
+    // progress instead. A visible confirmation matters — otherwise a flush
+    // that was going to happen in the next second LOOKS like Ctrl+S did
+    // nothing, the same complaint a silent autosave already gets.
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
+        e.preventDefault()
+        flushPendingSaves()
+        _showSavedToast()
+      }
+    })
+  }
+
+  return {
+    load, save, completedSet, completedIds, savedWorkspace, savedCode, codeFor, saveDataFor, flushQueue, pendingCount,
+    debounce, flushPendingSaves,
+  }
 })()

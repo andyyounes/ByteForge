@@ -71,7 +71,13 @@
 // media path, and fell back to a hardcoded default (blockly-demo.appspot
 // .com/static/media/) that 404s today. Pointed `media` at the real unpkg
 // CDN path for the exact pinned version instead.
-const CACHE_NAME = 'bf-offline-v14'
+// Bumped v14 -> v15 (2026-12-03): real save-reliability fix — every
+// debounced draft-autosave (grade7/8/9) now flushes immediately on
+// pagehide/Ctrl+S instead of silently losing an edit made within the
+// debounce window (lesson-saves.js's new debounce()/flushPendingSaves()).
+// Grade 8 also gained a draft-autosave on typing at all — it used to only
+// ever save on an explicit Run/Check click.
+const CACHE_NAME = 'bf-offline-v15'
 
 // Same-origin paths this service worker is allowed to cache. Everything
 // else same-origin (notably /api/*) is left completely alone — fetch
