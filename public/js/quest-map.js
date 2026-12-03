@@ -284,8 +284,15 @@ const QuestMap = (() => {
   // is actually allowed to open), so the two can never silently disagree.
   // Grade 6/7/8's per-world "Lesson" bubble (id 'lesson-<world>') is always
   // done:true unconditionally (a pure unlock-chain placeholder, never real
-  // progress) — it must never count as "furthest real progress".
-  const isRealStage = (s) => !(s.id && s.id.indexOf('lesson-') === 0)
+  // progress) — it must never count as "furthest real progress". Grade 8's
+  // single synthetic "checkpoint-status" node (reflects the graded-
+  // checkpoint pacing tracker, not a real lesson) is the same kind of
+  // placeholder — it's NEVER done (even when a checkpoint is actually due,
+  // see grade8.html's showJourney()), so without this exclusion it would
+  // permanently look like "the furthest incomplete stage" to every single
+  // student the moment it's reached, hijacking the Continue button/auto-
+  // scroll forever instead of their real next lesson.
+  const isRealStage = (s) => !(s.id && (s.id.indexOf('lesson-') === 0 || s.id === 'checkpoint-status'))
   function computeCurrentIdx() {
     let maxDoneIdx = -1, firstIncompleteIdx = -1, flatIdx = 0
     for (const w of cfg.worlds) {
@@ -362,10 +369,14 @@ const QuestMap = (() => {
       const wDone = w.stages ? w.stages.filter(s => s.done).length : 0
       const allDone = w.stages && wDone === w.stages.length
       const wNewCount = w.stages ? w.stages.filter(isGlowingNew).length : 0
+      // progressText: an explicit override for a world whose single node is
+      // a recurring STATUS indicator, not real completable progress (Grade
+      // 8's checkpoint-pacing node) — "0/1" there would look like
+      // permanently-stuck progress instead of "nothing to report yet".
       html += '<div class="qm-banner"><div><div class="qm-wname">' + w.name
         + (wNewCount ? '<span class="qm-wnew-tag">✨ NEW</span>' : '') + '</div>'
         + '<div class="qm-wsub">' + esc(w.sub || '') + '</div></div>'
-        + '<div class="qm-wprog">' + (w.live ? (allDone ? '🏆 COMPLETE' : wDone + '/' + w.stages.length) : '🔒 soon') + '</div></div>'
+        + '<div class="qm-wprog">' + (w.progressText || (w.live ? (allDone ? '🏆 COMPLETE' : wDone + '/' + w.stages.length) : '🔒 soon')) + '</div></div>'
       if (!w.live) continue
       html += '<div class="qm-pcol">'
       for (const s of w.stages) {

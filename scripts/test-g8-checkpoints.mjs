@@ -149,5 +149,23 @@ ok(/renderCheckpointCodeTask\(ch, data\.codeTask\)/.test(html),
     'renderCheckpointCodeTask() escapes the AI-generated taskPrompt and each hint the same way (checked by source inspection — it calls real CodeMirror, which can\'t run in this Node test harness)')
 }
 
+// ── The checkpoint pacing status is now visible on the map (real user
+// request: being completely invisible until due made it feel like it
+// didn't exist) — one synthetic node, not all 24 real slots.
+{
+  const body = html.slice(html.indexOf('function showJourney'), html.indexOf('function showJourney') + 4100)
+  ok(/id: 'checkpoint-status'/.test(body), 'showJourney() builds a single synthetic checkpoint-status map node')
+  ok(/forceUnlock: true/.test(body), 'the status node is force-unlocked — it must never show 🔒 just because of normal linear progress')
+  ok(/if \(_ckState\.dueSlotId\) selectChallenge\(STAGE_INDEX\[_ckState\.dueSlotId\]\)/.test(body),
+    'clicking it while a checkpoint IS due opens that real checkpoint')
+  ok(/else if \(typeof showToast === 'function'\) showToast\(/.test(body),
+    'clicking it while NOT due shows an explanatory toast instead of silently doing nothing (or opening something wrong)')
+}
+{
+  const qm = readFileSync(ROOT + '/public/js/quest-map.js', 'utf8')
+  ok(/isRealStage = \(s\) => !\(s\.id && \(s\.id\.indexOf\('lesson-'\) === 0 \|\| s\.id === 'checkpoint-status'\)\)/.test(qm),
+    'quest-map.js excludes checkpoint-status from progress-position math — otherwise, being permanently !done, it would hijack the real "Continue" button/auto-scroll forever once reached')
+}
+
 console.log(`\n${pass} passed, ${fail} failed.`)
 if (fail > 0) process.exit(1)

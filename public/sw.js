@@ -92,7 +92,12 @@
 // 100% multiple-choice; it's now a genuine mix (5 MC + 2 typed free-response,
 // AI-marked for meaning + 1 real coding exercise, AI-graded by criteria met
 // with partial credit, applying what the student actually just learned).
-const CACHE_NAME = 'bf-offline-v18'
+// Bumped v18 -> v19 (2026-12-04): grade8.html/quest-map.js — the graded
+// checkpoint was completely invisible on the map until the exact moment it
+// came due, making it feel like it didn't exist. Added one synthetic
+// "📝 Graded Checkpoints" status node, always visible, showing "not due
+// yet" vs. "ready" — real user request, the exam already works this way.
+const CACHE_NAME = 'bf-offline-v19'
 
 // Same-origin paths this service worker is allowed to cache. Everything
 // else same-origin (notably /api/*) is left completely alone — fetch

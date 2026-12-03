@@ -10545,10 +10545,26 @@ const NEW_STAGE_IDS = new Set([
 
 function showJourney() {
   const STAGE_EMO = ['🐍', '📗', '🧩']
-  // isCheckpointPool stays out of the visible map entirely — it's a pool of
-  // hidden slots the checkpoint tracker opens directly by id when one comes
-  // due (see checkpointTriggerDue()), not something a student browses to.
-  const worlds = MODULES.filter(m => !m.isCheckpointPool).map(m => {
+  // isCheckpointPool's 24 individual slots stay out of the map (they're
+  // functionally identical, pulled from a pool by id — showing all 24 would
+  // just be confusing). Instead, ONE synthetic status node up top reflects
+  // the pacing tracker itself — a real user request: a checkpoint being
+  // completely invisible until the moment it's due made it feel like it
+  // didn't exist at all, instead of "it's coming, here's the timeline."
+  // id 'checkpoint-status' is never a real STAGE_INDEX entry — quest-map.js's
+  // isRealStage() excludes it from progress-position math (same treatment
+  // as the per-module Lesson bubble), and its own onOpen handling below
+  // never calls selectChallenge() with it directly.
+  const ckDue = !!_ckState.dueSlotId
+  const checkpointWorld = {
+    name: '📝 Graded Checkpoints', sub: 'A short AI check-in on what you\'ve covered, roughly every 90 minutes of real work — counts as a real grade for your teacher.', live: true,
+    progressText: ckDue ? '📝 Ready' : '⏳ Not due yet',
+    stages: [{
+      id: 'checkpoint-status', emoji: ckDue ? '📝' : '⏳',
+      label: ckDue ? 'Checkpoint ready!' : 'Not due yet', done: false, forceUnlock: true,
+    }],
+  }
+  const worlds = [checkpointWorld, ...MODULES.filter(m => !m.isCheckpointPool).map(m => {
     if (!m.live) return { name: m.name, sub: m.sub, live: false, count: m.count }
     const stages = m.stages.map((s, i) => {
       const done = completed.has(STAGE_INDEX[s.id])
@@ -10576,7 +10592,7 @@ function showJourney() {
     // first exercise.
     const lessonNode = { id: 'lesson-' + m.id, emoji: '📘', label: 'Lesson', done: true }
     return { name: m.name, sub: m.sub, live: true, stages: [lessonNode, ...stages] }
-  })
+  })]
   QuestMap.show({
     title: '🏙 Builder City',
     subtitle: 'Real Python, a real editor, real data. From your first print() to a shipped app.',
@@ -10585,7 +10601,14 @@ function showJourney() {
     avatarSvg: '<span style="font-size:22px;">🐍</span>',
     worlds,
     newSeenKey: 'bf-g8-new-seen',
-    onOpen: (id) => id.startsWith('lesson-') ? openModuleLesson(id.slice(7)) : selectChallenge(STAGE_INDEX[id]),
+    onOpen: (id) => {
+      if (id === 'checkpoint-status') {
+        if (_ckState.dueSlotId) selectChallenge(STAGE_INDEX[_ckState.dueSlotId])
+        else if (typeof showToast === 'function') showToast('⏳ Not due yet — it unlocks automatically after about 90 minutes of real work, across a couple of sessions.')
+        return
+      }
+      return id.startsWith('lesson-') ? openModuleLesson(id.slice(7)) : selectChallenge(STAGE_INDEX[id])
+    },
   })
 }
 
