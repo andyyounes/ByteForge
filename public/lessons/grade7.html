@@ -69,7 +69,15 @@
     #blockly-div { flex:1; min-height:0; touch-action:none; }
 
     /* ── Right panel ── */
-    .right-panel { display:flex; flex-direction:column; overflow:hidden; }
+    /* overflow-y:auto (not hidden) is deliberate: on a short window/laptop
+       screen the header+editor+console column can add up to MORE than the
+       available height. With overflow:hidden that excess was silently
+       clipped — the console box existed in the DOM, fully updated, just
+       rendered off-screen with literally no way to reach it. auto gives it
+       a real scrollbar when (and only when) content doesn't fit, which is
+       also what makes logLine()'s scrollIntoView call on a new error
+       actually have a scrollable ancestor to act on. */
+    .right-panel { display:flex; flex-direction:column; overflow-y:auto; overflow-x:hidden; }
 
     /* Challenge header */
     /* Was max-height:38vh — squeezed the whole lesson panel into a tiny
@@ -4354,6 +4362,15 @@ function logLine(msg, cls='') {
   bar.appendChild(el)
   bar.scrollTop = bar.scrollHeight
   if (bar.children.length > 40) bar.removeChild(bar.firstChild)
+  // Real user report: scrollTop above only scrolls WITHIN the (small,
+  // 150px-tall) console box — it does nothing if the console box ITSELF
+  // is below the fold of a shorter window, which is exactly when a
+  // student most needs to actually see a new error. scrollIntoView finds
+  // whichever ancestor is actually scrollable (the page, a panel, doesn't
+  // matter) and brings the box on-screen, without fighting scrollTop's own
+  // internal-scroll-to-bottom above. Only for real errors — an info/ok
+  // line on every ordinary Run click would be a jarring, unwanted jump.
+  if (cls === 'err') bar.scrollIntoView({ behavior: 'auto', block: 'nearest' })
 }
 
 // Grows the Output/Console panel so a long error (or a wrapped line) is

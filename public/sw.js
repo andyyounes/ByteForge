@@ -77,7 +77,12 @@
 // debounce window (lesson-saves.js's new debounce()/flushPendingSaves()).
 // Grade 8 also gained a draft-autosave on typing at all — it used to only
 // ever save on an explicit Run/Check click.
-const CACHE_NAME = 'bf-offline-v15'
+// Bumped v15 -> v16 (2026-12-03): grade7.html — a new console error could
+// render fully off-screen with NO way to reach it on a short window/laptop
+// screen (.right-panel was overflow:hidden, so excess content was just
+// clipped, not scrollable). Switched to overflow-y:auto and made a new
+// error line call scrollIntoView so it's actually visible immediately.
+const CACHE_NAME = 'bf-offline-v16'
 
 // Same-origin paths this service worker is allowed to cache. Everything
 // else same-origin (notably /api/*) is left completely alone — fetch
