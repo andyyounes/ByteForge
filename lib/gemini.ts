@@ -260,6 +260,71 @@ function coerceExercise(
   }
 }
 
+// ── Grade 8 graded checkpoint quiz ────────────────────────────────────────────
+// 10 real multiple-choice questions reviewing whatever the student actually
+// covered since their last checkpoint (see public/lessons/grade8.html's
+// checkpoint tracker — this is deliberately 10 items so the score is
+// naturally "X/10", exactly what the teacher dashboard shows for any
+// isAssessment stage). Shape matches grade8.html's own `type:'match'` quiz
+// question format exactly, so checkQuiz() grades it with zero special-casing.
+
+export interface CheckpointQuestion {
+  type: 'match'
+  prompt: string
+  options: string[]
+  answer: string
+}
+
+export async function generateCheckpointQuiz(recentStageNames: string[]): Promise<CheckpointQuestion[]> {
+  const groq = getGroq()
+  const topics = recentStageNames.length
+    ? recentStageNames.map(n => `"${n}"`).join(', ')
+    : '"general web development basics"'
+
+  const prompt = `
+Generate exactly 10 multiple-choice review questions for a 13-14 year old
+(Grade 8) student, reviewing these specific lesson topics they just covered:
+${topics}
+
+These are REAL lesson titles from an HTML/CSS/JavaScript course — infer what
+each one actually teaches from its name and write questions testing that
+real knowledge, not generic trivia. Spread the 10 questions across the given
+topics as evenly as makes sense; if there's only one topic, write 10
+genuinely different questions about it, not repeats.
+
+Rules:
+- Age-appropriate, clear, unambiguous wording — one correct answer per question
+- Exactly 4 answer options per question, plausible distractors (common mistakes), never "All/None of the above"
+- Mix recall ("what does X do") with light application ("what would THIS code do")
+
+Return a JSON object with a "questions" array of exactly 12 items (2 spare,
+in case any get dropped) — each item must have EXACTLY:
+- prompt: string (the question text)
+- options: array of exactly 4 strings
+- answer: string that matches ONE of the options EXACTLY, character for character
+`.trim()
+
+  const parsed = await jsonComplete(groq, 'openai/gpt-oss-20b', prompt) as Record<string, unknown>
+  const arr = Array.isArray(parsed) ? parsed : (parsed.questions as unknown[]) ?? []
+
+  return (arr as Record<string, unknown>[])
+    .filter(q =>
+      typeof q.prompt === 'string' && Array.isArray(q.options) && q.options.length === 4 &&
+      // checkQuiz() needs an EXACT string match between answer and one of
+      // the options — the model occasionally drifts (paraphrases its own
+      // answer slightly). Drop those rather than silently mislabeling the
+      // correct option, which would mark a genuinely right answer wrong.
+      typeof q.answer === 'string' && (q.options as unknown[]).map(String).includes(q.answer)
+    )
+    .map(q => ({
+      type: 'match' as const,
+      prompt: String(q.prompt),
+      options: (q.options as unknown[]).map(String),
+      answer: String(q.answer),
+    }))
+    .slice(0, 10)
+}
+
 // ── Extract topics from curriculum text ───────────────────────────────────────
 
 export async function extractTopicsFromText(

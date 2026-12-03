@@ -777,8 +777,11 @@ for (const [id, label, log] of WEB_ACCEPT) {
   }
   console.log(`✓ ${quizStages} quiz stages render with no stray tags and every dropdown present (EN and RU)`)
 
-  // Russian coverage: every quiz question has a translation, options line up 1:1
-  for (const ch of CHALLENGES.filter(c => c.type === 'quiz')) {
+  // Russian coverage: every quiz question has a translation, options line up 1:1.
+  // isDynamicQuiz stages (Grade 8's graded checkpoints) are AI-generated per
+  // student per occurrence — genuinely nothing static to translate ahead of
+  // time, see the flag's own comment in grade8.html.
+  for (const ch of CHALLENGES.filter(c => c.type === 'quiz' && !c.isDynamicQuiz)) {
     const tr = RU[ch.id], qs = ch.questions || []
     let why = ''
     if (!tr) why = 'no Russian entry'

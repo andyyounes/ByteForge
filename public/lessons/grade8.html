@@ -1355,6 +1355,12 @@ function checkQuiz() {
       saveData: { score: correct, total: qs.length, answers, attemptedAt: Date.now() },
     })
   }
+  // Graded checkpoint pacing — this attempt either WAS the due checkpoint
+  // (reset the tracker, unblock everything else) or was an ordinary quiz
+  // that counts as content coverage for whichever checkpoint comes next.
+  // See the tracker below for the full picture.
+  if (ch.id === _ckState.dueSlotId) checkpointCompleted()
+  else checkpointRecordStage(ch)
 }
 
 // ── Exam integrity tracking (isExam stages only) ────────────────────────────
@@ -1696,6 +1702,7 @@ function checkWebChallenge(log) {
     reportRealProgress(ch, Date.now() - challengeStartedAt)
     updateFooterNext()
     renderModuleXPBar(findModuleForChallenge(ch))
+    checkpointRecordStage(ch)
   } else if (!passOk) {
     clog('❌ Not quite — check the task above and try the 💡 Hint button.', 'err')
     if (ch.palette) explainColorFailure(ch, log).forEach(line => clog(line, 'info'))
@@ -8925,6 +8932,39 @@ file.close()
       },
     },
   ]},
+
+  // ── Graded Checkpoints — a fixed pool of hidden slots (2026-12-03) ────────
+  // Real user request: every ~2 sessions of genuinely active time (~90 min,
+  // tracked only while the tab is actually visible — see the checkpoint
+  // tracker below), the student must complete one short AI-generated graded
+  // quiz on whatever they've actually covered since the last one, before
+  // they can open anything else. A real score (not just stars) goes to the
+  // teacher via the SAME mechanism as kcq1's Knowledge Check: isAssessment,
+  // read by lib/grade-progress.ts straight off this live MODULES source —
+  // which is exactly why these need to be real, static entries here with
+  // stable ids, not something invented purely at runtime. isCheckpointPool
+  // is what tells showJourney() (below) to never render this as a visible
+  // map world — the pool stays invisible until checkpointTriggerDue() opens
+  // one directly by id. 24 slots is a generous full-year ceiling (24 × 90
+  // real minutes ≈ 36 hours of active class time); see TODO-GRADE8-CHECKPOINTS.md
+  // for what happens if a class actually exhausts the pool.
+  { id:'g8checkpoints', name:'📝 Graded Checkpoints', sub:'', live:true, isCheckpointPool:true, stages: Array.from({ length: 24 }, (_, i) => ({
+    id: 'checkpoint' + (i + 1), name: 'Graded Checkpoint ' + (i + 1), xp: 50, type:'quiz', isAssessment:true,
+    // AI-generated per-student, per-occurrence (see checkpointTriggerDue()) —
+    // genuinely has no fixed content to Russian-translate ahead of time, the
+    // way every other static quiz here does. isDynamicQuiz tells
+    // scripts/test-g8-challenges.mjs to skip the "has a Russian translation"
+    // check for these specifically, instead of that check failing on all 24
+    // or (worse) being weakened for every real static quiz to accommodate
+    // them. See TODO-GRADE8-CHECKPOINTS.md — these currently ship
+    // English-only, a real gap for Russian-speaking students on a platform
+    // that otherwise fully translates every quiz.
+    isDynamicQuiz: true,
+    text: '<strong>📝 Graded Checkpoint</strong> — a short, real check on what you\'ve covered in the last couple of sessions. This one counts as a real grade for your teacher, not just stars.',
+    passCount: 0, // never blocks re-progression on a low score — see checkQuiz(); the SCORE itself, not pass/fail, is what matters here
+    questions: [], // populated at runtime by checkpointTriggerDue() right before it's opened — see the tracker below
+    check: () => false, // vestigial — real grading is checkQuiz() reading .questions/.passCount directly, never .check(); exists only so generic tooling that assumes every stage has one (e.g. the test harness) doesn't crash on this one
+  })) },
 ]
 
 const CHALLENGES = MODULES.filter(m => m.live).flatMap(m => m.stages.map(s => ({ ...s, mod: m.id.toUpperCase() })))
@@ -8934,6 +8974,18 @@ const CHALLENGES = MODULES.filter(m => m.live).flatMap(m => m.stages.map(s => ({
 // challenges). Rendered by renderChallengeLesson().
 // ══════════════════════════════════════════════════════════════════════════════
 const CHALLENGE_LESSON = {
+  // Generic, shared explainer for all 24 graded-checkpoint slots (see the
+  // g8checkpoints pool above) — there's no NEW concept to teach here (it's
+  // a review of what's already been covered), so one real explanation
+  // reused across every slot is more honest than 24 near-identical copies.
+  ...Object.fromEntries(Array.from({ length: 24 }, (_, i) => ['checkpoint' + (i + 1), {
+    title: 'What a Graded Checkpoint actually is',
+    html: `
+    <div class="cl-block"><h4>A real grade, not just stars</h4>
+      <p>Every ~2 sessions of real work, you'll get one of these — a short set of questions reviewing what you've ACTUALLY covered recently, generated just for you. Unlike ordinary stages, your real score here (not just pass/fail) goes to your teacher.</p></div>
+    <div class="cl-block"><h4>You can't skip it</h4>
+      <p>Everything else is locked until this is done — but there's no countdown and no single "right" score to hit. Just answer honestly; it's measuring what stuck, not trying to trick you.</p></div>` },
+  ])),
   cc1s1: { title: 'Health, attack, and subtraction', html: `
     <div class="cl-block"><h4>A battle needs three things</h4>
       <p>A health value, an attack value, and arithmetic connecting them: health = health - attack_value. Nothing new — the same subtraction from Semester 2, now meaning something in combat.</p></div>` },
@@ -10220,7 +10272,10 @@ const NEW_STAGE_IDS = new Set([
 
 function showJourney() {
   const STAGE_EMO = ['🐍', '📗', '🧩']
-  const worlds = MODULES.map(m => {
+  // isCheckpointPool stays out of the visible map entirely — it's a pool of
+  // hidden slots the checkpoint tracker opens directly by id when one comes
+  // due (see checkpointTriggerDue()), not something a student browses to.
+  const worlds = MODULES.filter(m => !m.isCheckpointPool).map(m => {
     if (!m.live) return { name: m.name, sub: m.sub, live: false, count: m.count }
     const stages = m.stages.map((s, i) => {
       const done = completed.has(STAGE_INDEX[s.id])
@@ -10269,6 +10324,147 @@ const me = (() => { try { return BF.session() || null; } catch(_) { return null;
 const completed = new Set()
 let activeIdx = 0
 let hintIdx   = 0
+
+// ── Graded Checkpoint pacing (2026-12-03, real user request) ────────────────
+// Every ~2 sessions of genuinely ACTIVE time (~90 min total — a background
+// tab left open overnight doesn't count, see the visibilitychange-gated
+// timer below), the student must complete one short AI-generated graded
+// quiz covering whatever stages they actually passed since the last one,
+// before they can open anything else (see the hard block in
+// isChallengeLocked()). The real score (X/10), not just stars, is what the
+// teacher sees — isAssessment on the g8checkpoints pool (see MODULES) is
+// what makes GradeProgressPanel surface it, same mechanism as kcq1's
+// Knowledge Check.
+const CHECKPOINT_TARGET_MINUTES = 90   // ≈ two 45-minute sessions
+const CHECKPOINT_SESSION_GAP_MS = 20 * 60 * 1000  // away this long = a new "sitting"
+const CHECKPOINT_TICK_MS        = 30 * 1000
+const CHECKPOINT_STATE_ID       = '__checkpointState__'  // a real, stable string id — stored via the SAME id-keyed lesson_saves path every other stage uses
+
+function defaultCheckpointState() {
+  return { sessionCount: 0, activeMinutes: 0, lastSeenAt: 0, coveredStageNames: [], nextSlot: 1, dueSlotId: null }
+}
+// Local-first (instant on this device, works before the server round-trip
+// finishes) — loadCheckpointStateFromServer() below reconciles with
+// whatever's saved remotely once LessonSaves has loaded, so progress still
+// carries across devices/browsers, not just this one's localStorage.
+function loadCheckpointStateLocal() {
+  try {
+    const raw = localStorage.getItem('bf-g8-checkpoint-state')
+    if (raw) return { ...defaultCheckpointState(), ...JSON.parse(raw) }
+  } catch (e) {}
+  return defaultCheckpointState()
+}
+let _ckState = loadCheckpointStateLocal()
+
+function saveCheckpointState() {
+  try { localStorage.setItem('bf-g8-checkpoint-state', JSON.stringify(_ckState)) } catch (e) {}
+  if (me) LessonSaves.save('grade8', CHECKPOINT_STATE_ID, { saveData: _ckState })
+}
+// Called once LessonSaves.load('grade8') has resolved (see the page's own
+// init sequence) — the server copy is authoritative once it's back, since
+// it's the one that actually survives a new device.
+function loadCheckpointStateFromServer() {
+  const server = LessonSaves.saveDataFor(CHECKPOINT_STATE_ID, 'grade8')
+  if (server) _ckState = { ...defaultCheckpointState(), ...server }
+}
+
+function checkpointOnLoad() {
+  const now = Date.now()
+  if (!_ckState.lastSeenAt || now - _ckState.lastSeenAt > CHECKPOINT_SESSION_GAP_MS) _ckState.sessionCount++
+  _ckState.lastSeenAt = now
+  saveCheckpointState()
+  // A checkpoint was already due from a previous visit (e.g. the student
+  // closed the tab mid-checkpoint) — re-open it immediately rather than
+  // silently losing the lock, since isChallengeLocked() alone can't force
+  // navigation on its own.
+  if (_ckState.dueSlotId) {
+    const idx = STAGE_INDEX[_ckState.dueSlotId]
+    // QuestMap hides itself before ITS OWN onOpen click handler fires —
+    // calling selectChallenge() directly, bypassing that click flow
+    // entirely, skips that step, so the map stays drawn on top of the
+    // now-rendered checkpoint underneath it unless this does it instead.
+    if (idx !== undefined) setTimeout(() => { if (typeof QuestMap !== 'undefined') QuestMap.hide(); selectChallenge(idx) }, 0)
+  }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkpointOnLoad() })
+
+setInterval(() => {
+  if (document.hidden || _ckState.dueSlotId) return  // frozen while away, or while a checkpoint is already pending
+  _ckState.activeMinutes += CHECKPOINT_TICK_MS / 60000
+  _ckState.lastSeenAt = Date.now()
+  if (_ckState.sessionCount >= 2 && _ckState.activeMinutes >= CHECKPOINT_TARGET_MINUTES) checkpointTriggerDue()
+  else saveCheckpointState()
+}, CHECKPOINT_TICK_MS)
+
+// Records one more genuinely-passed stage as "covered since the last
+// checkpoint" — feeds checkpointTriggerDue()'s request for what the
+// generated quiz should actually be about. Never called for a checkpoint
+// stage itself (see the id === _ckState.dueSlotId branches at each call
+// site) or for the exam (a capstone, not new content to quiz on).
+function checkpointRecordStage(ch) {
+  if (!ch || (ch.id || '').startsWith('checkpoint')) return
+  _ckState.coveredStageNames.push(ch.name)
+  saveCheckpointState()
+}
+
+async function checkpointTriggerDue() {
+  if (_ckState.dueSlotId) return
+  // Mutate the CHALLENGES entry directly, NOT the original object inside
+  // MODULES.find(isCheckpointPool).stages — CHALLENGES is built once via
+  // `m.stages.map(s => ({ ...s, mod: ... }))`, a SHALLOW spread copy per
+  // stage. Writing to the original's .questions afterward never reaches
+  // this copy, which is the actual object selectChallenge()/renderQuiz()/
+  // checkQuiz() all read through activeIdx — confirmed live: the checkpoint
+  // opened correctly but always rendered 0 questions until this was fixed
+  // to mutate CHALLENGES itself instead.
+  const slotId = 'checkpoint' + _ckState.nextSlot
+  const stage = CHALLENGES.find(c => c.id === slotId)
+  if (!stage) {
+    // Pool exhausted (24 checkpoints used) — fail OPEN rather than silently
+    // locking every remaining stage forever with no due checkpoint to open.
+    // See TODO-GRADE8-CHECKPOINTS.md.
+    console.error('[checkpoint] pool exhausted at slot ' + _ckState.nextSlot)
+    return
+  }
+  _ckState.dueSlotId = stage.id
+  saveCheckpointState()
+  try {
+    const res = await fetch('/api/grade8/checkpoint', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recentStageNames: _ckState.coveredStageNames.slice(-12) }),
+    })
+    const data = await res.json()
+    stage.questions = Array.isArray(data.questions) && data.questions.length ? data.questions : FALLBACK_CHECKPOINT_QUESTIONS
+  } catch (e) {
+    console.error('[checkpoint] generation failed, using fallback:', e.message)
+    stage.questions = FALLBACK_CHECKPOINT_QUESTIONS
+  }
+  if (typeof showToast === 'function') showToast('📝 Graded checkpoint ready — complete it to continue.')
+  // QuestMap hides itself before ITS OWN onOpen click handler fires —
+  // calling selectChallenge() directly (this can trigger mid-session, with
+  // the map NOT open at all, or WHILE it's open) needs to do that itself;
+  // confirmed live, without this the checkpoint rendered correctly underneath
+  // a map that just never went away.
+  if (typeof QuestMap !== 'undefined') QuestMap.hide()
+  selectChallenge(STAGE_INDEX[stage.id])
+}
+
+// Covers the (rare) case where generation genuinely fails AND the fallback
+// below would somehow be unreachable — checkQuiz() already treats an empty
+// questions array as 0/0, so this exists purely so a real request's result
+// is never a totally blank, unanswerable quiz.
+const FALLBACK_CHECKPOINT_QUESTIONS = [
+  { type: 'match', prompt: 'A quick check-in: which of these is a real HTML tag?', options: ['<div>', '<box>', '<section2>', '<text>'], answer: '<div>' },
+]
+
+function checkpointCompleted() {
+  const prevSlot = _ckState.nextSlot
+  _ckState = defaultCheckpointState()
+  _ckState.nextSlot = (typeof prevSlot === 'number' ? prevSlot : 0) + 1
+  _ckState.lastSeenAt = Date.now()
+  saveCheckpointState()
+}
+checkpointOnLoad()
 
 function renderPills() {
   const row = document.getElementById('ch-pills')
@@ -10330,6 +10526,19 @@ const FORCE_UNLOCKED_IDS = new Set(['examRecipe'])
 function isChallengeLocked(i) {
   if (isTeacherPreview()) return false
   const ch = CHALLENGES[i]
+  // Hard block (2026-12-03, real user request): once a graded checkpoint is
+  // due, EVERYTHING else is locked except that one checkpoint itself — takes
+  // priority over completed/FORCE_UNLOCKED_IDS below, since this isn't about
+  // normal prerequisite order at all. See the checkpoint tracker for how
+  // _ckState.dueSlotId gets set/cleared.
+  if (_ckState.dueSlotId && ch) {
+    // The checkpoint itself is reached completely out-of-band (not through
+    // the normal linear unlock chain below, which would otherwise still
+    // lock it — checkpoint1 sits at index 289+, far past wherever the
+    // student actually is), so this has to be an explicit early return
+    // either way, not just "don't lock it" falling through to the chain.
+    return ch.id !== _ckState.dueSlotId
+  }
   if (!ch || completed.has(i) || FORCE_UNLOCKED_IDS.has(ch.id)) return false
   let maxDoneIdx = -1
   completed.forEach(idx => { if (idx > maxDoneIdx) maxDoneIdx = idx })
@@ -10651,6 +10860,7 @@ function validateChallenge(code) {
     reportRealProgress(ch, Date.now() - challengeStartedAt)
     updateFooterNext()
     renderModuleXPBar(findModuleForChallenge(ch))
+    checkpointRecordStage(ch)
   }
 }
 
@@ -10760,6 +10970,13 @@ initPyodide()
 ;(async () => {
   await applyClassOverrides()
   await LessonSaves.load('grade8')
+  // Reconcile with whatever's saved server-side NOW that LessonSaves has it
+  // (the local copy loaded at script-start was a same-device-only guess) —
+  // this is what makes a due checkpoint actually follow the student to a
+  // different device/browser instead of only existing in one tab's
+  // localStorage. If a checkpoint was already due, it gets re-opened below,
+  // past the normal map/?stage= logic.
+  loadCheckpointStateFromServer()
   // completedIds() is id-keyed (survives new challenges being inserted
   // anywhere); completedSet() is the legacy index-keyed fallback for any
   // save row written before this migration.
@@ -10784,7 +11001,14 @@ initPyodide()
   const requestedStage = new URLSearchParams(location.search).get('stage')
   const requestedIdx = requestedStage ? STAGE_INDEX[requestedStage] : undefined
   showJourney()   // land on the map — nothing else renders until a stage is picked
-  if (requestedIdx !== undefined && !QuestMap.isLocked(requestedStage)) {
+  // A due checkpoint (even one that followed the student in from another
+  // device — see loadCheckpointStateFromServer() above) always wins over
+  // any ?stage= deep link or map click, same as isChallengeLocked() already
+  // enforces for every other way of opening a stage.
+  if (_ckState.dueSlotId && STAGE_INDEX[_ckState.dueSlotId] !== undefined) {
+    QuestMap.hide()
+    selectChallenge(STAGE_INDEX[_ckState.dueSlotId])
+  } else if (requestedIdx !== undefined && !QuestMap.isLocked(requestedStage)) {
     QuestMap.hide()
     selectChallenge(requestedIdx)
   }
