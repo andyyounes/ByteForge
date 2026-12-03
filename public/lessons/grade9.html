@@ -968,6 +968,14 @@ function ins(text) {
   editor.replaceSelection(text)
 }
 
+// Draft auto-save while typing — previously this editor only ever saved on an
+// explicit Run click, so typed code with no Run yet was lost on a reload/
+// navigate-away. Same debounce()/flushPendingSaves() infra as grade7/8/9-missions.
+const _g9SaveDraft = LessonSaves.debounce(() => {
+  LessonSaves.save('grade9', -1, { code: editor.getValue() })
+}, 1000)
+editor.on('change', (cm, chg) => { if (chg.origin === 'setValue') return; _g9SaveDraft() })
+
 // ══════════════════════════════════════════════════════════════════════════════
 // UI — run, trace table, challenges
 // ══════════════════════════════════════════════════════════════════════════════

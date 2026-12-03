@@ -1422,6 +1422,14 @@ function clearAnswer() {
   document.getElementById('feedback').textContent = ''
 }
 
+// Draft auto-save while typing — this page previously had NO autosave at
+// all for the answer field (only the Check-button submit ever persisted
+// anything), so a typed answer with no Check click yet was lost on a
+// reload/navigate-away.
+const _y1SaveDraft = LessonSaves.debounce((ch) => {
+  LessonSaves.save('igcse-y1', ch.mod + '/' + ch.name, { code: getAnswer() })
+}, 1000)
+
 function renderAnswerInput(ch) {
   const wrap = document.getElementById('ans-input-wrap')
   const checkBtn = document.getElementById('check-btn')
@@ -1446,6 +1454,13 @@ function renderAnswerInput(ch) {
     }
     if (checkBtn) checkBtn.textContent = ru ? '✓ Проверить' : '✓ Check'
     if (hintFooterBtn) hintFooterBtn.style.display = ''
+    // Restore a previously-typed draft (or the last correct answer) — this
+    // field is a plain textarea/input with no code-editor-style persistence,
+    // so without this a reload wiped whatever the student had typed.
+    const savedDraft = LessonSaves.codeFor(ch.mod + '/' + ch.name, 'igcse-y1')
+    const field = document.getElementById('ans-field')
+    if (field && savedDraft != null) field.value = savedDraft
+    if (field) field.addEventListener('input', () => _y1SaveDraft(ch))
   }
   document.getElementById('ch-type-badge').textContent = ch.type.toUpperCase()
 }

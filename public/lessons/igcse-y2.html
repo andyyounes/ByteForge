@@ -851,6 +851,14 @@ const editor=CodeMirror.fromTextArea(document.getElementById('cm-ed'),{
 
 function ins(text){editor.focus();editor.replaceSelection(text)}
 
+// Draft auto-save while typing — previously this editor only ever saved on an
+// explicit Run click, so typed code with no Run yet was lost on a reload/
+// navigate-away. Same debounce()/flushPendingSaves() infra as grade7/8/9.
+const _y2SaveDraft = LessonSaves.debounce(() => {
+  LessonSaves.save('igcse-y2', -1, { code: editor.getValue() })
+}, 1000)
+editor.on('change', (cm, chg) => { if (chg.origin === 'setValue') return; _y2SaveDraft() })
+
 // ── UI helpers ────────────────────────────────────────────────────────────────
 let traceVisible=true
 const interp=new Interpreter()

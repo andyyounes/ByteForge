@@ -6392,7 +6392,17 @@ const AL_LAB_SETS = {
 
 // ── Lab state, saves & helpers ────────────────────────────────────────────────
 let pseudoLabEditor = null
-let _plSaveTimer = null
+// debounce() (not a bespoke setTimeout) so pagehide/Ctrl+S can flush a
+// pending draft immediately instead of silently losing it if the student
+// navigates away within the debounce window.
+const _plSaveDraft = LessonSaves.debounce(function(inst) {
+  if (alLab.ex) {
+    const ex = AL_LAB_SETS[alLab.ex.setId].exercises[alLab.ex.exIdx]
+    if (!alLabSaved(alLab.ex.setId, ex.id)) alLabSaveDraft(alLab.ex.setId, ex.id, alLab.lang, inst.getValue())
+  } else {
+    try { localStorage.setItem('bf-alps-sandbox-' + alLab.lang, inst.getValue()) } catch {}
+  }
+}, 1200)
 let _pyodideAL = null
 let _pyLoadingAL = null
 
@@ -6637,15 +6647,7 @@ function renderPseudoLab() {
     // Draft auto-save (per exercise + language; sandbox uses the lesson save slot)
     pseudoLabEditor.on('change', function(inst, ch) {
       if (ch.origin === 'setValue') return
-      clearTimeout(_plSaveTimer)
-      _plSaveTimer = setTimeout(function() {
-        if (alLab.ex) {
-          const ex = AL_LAB_SETS[alLab.ex.setId].exercises[alLab.ex.exIdx]
-          if (!alLabSaved(alLab.ex.setId, ex.id)) alLabSaveDraft(alLab.ex.setId, ex.id, alLab.lang, inst.getValue())
-        } else {
-          try { localStorage.setItem('bf-alps-sandbox-' + alLab.lang, inst.getValue()) } catch {}
-        }
-      }, 1200)
+      _plSaveDraft(inst)
     })
 
     // Output panel resize handle

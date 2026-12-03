@@ -453,6 +453,19 @@ const LessonSaves = (() => {
         _showSavedToast()
       }
     })
+    // beforeunload: a real "you have unsaved work, are you sure?" browser
+    // dialog, on top of (not instead of) the pagehide flush above — pagehide
+    // already rescues a pending debounced save by beaconing it, but that's
+    // invisible to the student, who might legitimately want the extra 1-2
+    // seconds to let a draft finish saving rather than close right now. Only
+    // fires when something is ACTUALLY pending (_pendingFlushes non-empty),
+    // never on an ordinary close with nothing unsaved.
+    window.addEventListener('beforeunload', (e) => {
+      if (_pendingFlushes.size === 0) return
+      e.preventDefault()
+      e.returnValue = ''
+      return ''
+    })
   }
 
   return {

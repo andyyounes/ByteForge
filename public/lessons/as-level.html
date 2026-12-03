@@ -6936,7 +6936,14 @@ function ideInitCM(tid) {
     }
   })
   cm.setSize('100%', '100%')
-  let _hintTimer = null, _saveTimer = null
+  let _hintTimer = null
+  // debounce() (not a bespoke setTimeout) so pagehide/Ctrl+S can flush a
+  // pending draft immediately instead of silently losing it if the student
+  // navigates away within the 1.5s window.
+  const _saveDraft = LessonSaves.debounce((inst, tab) => {
+    const ex = IDE_SETS[tab.setId].exercises[tab.exIdx]
+    ideSaveDraft(tab.setId, ex.id, inst.getValue())
+  }, 1500)
   cm.on('change', (inst, ch) => {
     const st  = getIdeState(tid)
     const tab = st.activeTab >= 0 ? st.tabs[st.activeTab] : null
@@ -6945,13 +6952,7 @@ function ideInitCM(tid) {
     clearTimeout(_hintTimer)
     _hintTimer = setTimeout(() => { if (inst.hasFocus()) ideHint(tid, inst, true) }, 600)
     // Auto-save draft 1.5 s after last keystroke (only if not already completed)
-    if (tab && !tab.done) {
-      clearTimeout(_saveTimer)
-      _saveTimer = setTimeout(() => {
-        const ex = IDE_SETS[tab.setId].exercises[tab.exIdx]
-        ideSaveDraft(tab.setId, ex.id, inst.getValue())
-      }, 1500)
-    }
+    if (tab && !tab.done) _saveDraft(inst, tab)
   })
   ideEditors[tid] = cm
   ideInitResize(tid)
@@ -7496,16 +7497,19 @@ async function renderPseudoLab() {
     })
     pseudoLabEditor.setSize('100%', '100%')
 
-    // Draft auto-save
-    var _saveTimer = null
+    // Draft auto-save — debounce() (not a bespoke setTimeout) so pagehide/
+    // Ctrl+S can flush a pending draft immediately instead of silently
+    // losing it if the student navigates away within the 1.5s window.
+    const _plSaveDraft = LessonSaves.debounce(function(inst, exObj) {
+      pseudoSaveDraft(exObj.setId, exObj.id, inst.getValue())
+    }, 1500)
     pseudoLabEditor.on('change', function(inst, ch) {
       if (ch.origin === 'setValue') return
       const ex = pseudoLabState.activeEx
       if (ex) {
-        clearTimeout(_saveTimer)
         const exObj = PSEUDO_SETS[ex.setId].exercises[ex.exIdx]
         const saved = pseudoGetSaved(ex.setId, exObj.id)
-        if (!saved) _saveTimer = setTimeout(function() { pseudoSaveDraft(ex.setId, exObj.id, inst.getValue()) }, 1500)
+        if (!saved) _plSaveDraft(inst, { ...exObj, setId: ex.setId })
       }
     })
 

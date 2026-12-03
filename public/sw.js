@@ -82,7 +82,13 @@
 // screen (.right-panel was overflow:hidden, so excess content was just
 // clipped, not scrollable). Switched to overflow-y:auto and made a new
 // error line call scrollIntoView so it's actually visible immediately.
-const CACHE_NAME = 'bf-offline-v16'
+// Bumped v16 -> v17 (2026-12-03): lesson-saves.js — added a beforeunload
+// "unsaved changes" warning (only when a debounced draft is genuinely still
+// pending), and extended the real debounce()/flushPendingSaves() save
+// infra (previously grade7/8/9-missions only) to grade9.html, igcse-y1.html,
+// igcse-y2.html, as-level.html, and a-level.html, closing the same
+// lost-on-navigate-away gap on every remaining lesson page that had it.
+const CACHE_NAME = 'bf-offline-v17'
 
 // Same-origin paths this service worker is allowed to cache. Everything
 // else same-origin (notably /api/*) is left completely alone — fetch
